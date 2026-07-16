@@ -1,0 +1,21 @@
+# Python cache/venv
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build artifacts
+build/
+dist/
+*.spec.bak
+
+# Logs
+logs/
+*.log
+
+# IDE
+.idea/
+
+# Local secrets/config
+youtube_uploader_config.json
+
