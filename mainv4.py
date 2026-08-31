@@ -1008,7 +1008,8 @@ class YouTubeUploader:
 
         try:
             video_link = self.wait.until(
-                EC.presence_of_element_located((By.XPATH, "//a[contains(@class, 'style-scope ytcp-video-info')]")))
+                #EC.presence_of_element_located((By.XPATH, "//a[contains(@class, 'style-scope ytcp-video-info')]")))
+                EC.presence_of_element_located((By.XPATH, "//a[contains(@class, 'style-scope ytcp-video-share-dialog')]")))
             video_url = video_link.get_attribute('href')
             self.logger.log(f"  ✓ 업로드 완료: {video_url}")
             return video_url
@@ -1029,11 +1030,19 @@ class YouTubeUploader:
             self.driver.execute_script("window.scrollTo(0, 800);")
             time.sleep(self.get_random_wait("medium"))
 
-            placeholder_xpaths = ["//ytd-comments//div[@id='placeholder-area']", "//div[@id='placeholder-area']"]
+            placeholder_xpaths = [
+                "//ytd-comments//div[@id='placeholder-area']",
+                "//div[@id='placeholder-area' and contains(@class, 'ytd-comment-simplebox-renderer')]",
+                "//yt-formatted-string[@id='simplebox-placeholder' and @role='textbox']",
+                "//div[@id='placeholder-area']",
+            ]
             for xp in placeholder_xpaths:
                 try:
                     placeholder = self.driver.find_element(By.XPATH, xp)
-                    placeholder.click()
+                    try:
+                        placeholder.click()
+                    except:
+                        self.driver.execute_script("arguments[0].click();", placeholder)
                     time.sleep(self.get_random_wait("medium"))
                     break
                 except:
@@ -1042,6 +1051,7 @@ class YouTubeUploader:
             success = self.driver.execute_script("""
                 const inputXPs = [
                     "//ytd-comments//div[@id='contenteditable-root' and @contenteditable='true']",
+                    "//ytd-commentbox//div[@id='contenteditable-root' and @contenteditable='true']",
                     "//ytd-comment-simplebox-renderer//div[@id='contenteditable-root' and @contenteditable='true']",
                     "//div[@id='contenteditable-root' and @contenteditable='true']",
                 ];
@@ -1073,6 +1083,9 @@ class YouTubeUploader:
             submitted = self.driver.execute_script("""
                 const submitXPs = [
                     "//ytd-comments//ytd-commentbox//*[@id='submit-button']//button",
+                    "//ytd-commentbox//ytd-button-renderer[@id='submit-button']//button[@aria-label='댓글']",
+                    "//ytd-button-renderer[@id='submit-button']//button[@aria-label='댓글']",
+                    "//ytd-button-renderer[@id='submit-button']//button[.//span[normalize-space()='댓글']]",
                     "//ytd-comment-simplebox-renderer//*[@id='submit-button']//button",
                     "//ytd-commentbox//*[@id='submit-button']//button",
                     "//*[@id='submit-button']//button",
@@ -1099,14 +1112,49 @@ class YouTubeUploader:
                 self.driver.execute_script("window.scrollTo(0, 800);")
                 time.sleep(self.get_random_wait("medium"))
 
-                more_button = self.wait.until(EC.element_to_be_clickable(
-                    (By.XPATH, "(//ytd-comment-thread-renderer)[1]//yt-icon-button[@id='button']")))
-                more_button.click()
+                more_button_xpaths = [
+                    "(//ytd-comment-thread-renderer)[1]//button[@id='button' and @aria-label='작업 메뉴']",
+                    "(//ytd-comment-thread-renderer)[1]//yt-icon-button[@id='button']",
+                    "(//ytd-comment-thread-renderer)[1]//*[@id='button' and (@aria-label='작업 메뉴' or self::button or self::yt-icon-button)]",
+                ]
+                more_button = None
+                for xp in more_button_xpaths:
+                    try:
+                        more_button = self.wait.until(EC.element_to_be_clickable((By.XPATH, xp)))
+                        break
+                    except:
+                        pass
+
+                if not more_button:
+                    raise RuntimeError("작업 메뉴 버튼 찾기 실패")
+
+                try:
+                    more_button.click()
+                except:
+                    self.driver.execute_script("arguments[0].click();", more_button)
                 time.sleep(self.get_random_wait("short"))
 
-                pin_button = self.wait.until(EC.element_to_be_clickable(
-                    (By.XPATH, "//tp-yt-paper-listbox//ytd-menu-navigation-item-renderer[contains(., '고정')]")))
-                pin_button.click()
+                pin_button_xpaths = [
+                    "//tp-yt-paper-listbox//ytd-menu-navigation-item-renderer[.//yt-formatted-string[normalize-space()='고정']]",
+                    "//ytd-menu-popup-renderer//ytd-menu-navigation-item-renderer[.//yt-formatted-string[normalize-space()='고정']]",
+                    "//tp-yt-paper-listbox//ytd-menu-navigation-item-renderer[contains(., '고정')]",
+                    "//ytd-menu-navigation-item-renderer[contains(., '고정')]",
+                ]
+                pin_button = None
+                for xp in pin_button_xpaths:
+                    try:
+                        pin_button = self.wait.until(EC.element_to_be_clickable((By.XPATH, xp)))
+                        break
+                    except:
+                        pass
+
+                if not pin_button:
+                    raise RuntimeError("고정 버튼 찾기 실패")
+
+                try:
+                    pin_button.click()
+                except:
+                    self.driver.execute_script("arguments[0].click();", pin_button)
                 time.sleep(self.get_random_wait("short"))
 
                 try:
