@@ -761,16 +761,28 @@ class YouTubeUploaderCore:
                         tags
                     )
 
-                    if video_url and isinstance(video_url, str) and comment_text:
-                        wait_time = random.uniform(self.wait_times["medium"][0], self.wait_times["medium"][1])
-                        time.sleep(wait_time)
-                        uploader.add_pinned_comment(video_url, comment_text)
+                    # 업로드 성공은 YouTube 영상 URL이 확실히 확인된 경우에만 인정한다.
+                    if not isinstance(video_url, str) or not video_url.startswith((
+                            "http://www.youtube.com/watch?v=",
+                            "https://www.youtube.com/watch?v=",
+                            "http://youtube.com/watch?v=",
+                            "https://youtube.com/watch?v=",
+                            "http://youtu.be/",
+                            "https://youtu.be/"
+                    )):
+                        self.gui.logger.log("  ❌ 업로드 확정 실패: 유효한 YouTube 영상 URL을 확인하지 못했습니다.")
+                        total_failed += 1
+                    else:
+                        if comment_text:
+                            wait_time = random.uniform(self.wait_times["medium"][0], self.wait_times["medium"][1])
+                            time.sleep(wait_time)
+                            uploader.add_pinned_comment(video_url, comment_text)
 
-                    self.rename_completed_folder(folder_path)
-                    total_success += 1
+                        self.rename_completed_folder(folder_path)
+                        total_success += 1
 
-                    # 발행량 업데이트
-                    self.gui.root.after(0, self.gui.refresh_account_list)
+                        # 발행량 업데이트
+                        self.gui.root.after(0, self.gui.refresh_account_list)
 
                 except Exception as e:
                     self.gui.logger.log(f"  ❌ 업로드 실패: {e}")
@@ -896,8 +908,9 @@ class YouTubeUploader:
                 EC.element_to_be_clickable((By.XPATH, "//ytcp-icon-button[@id='upload-icon']")))
             create_button.click()
             time.sleep(self.get_random_wait("short"))
-        except:
-            pass
+        except Exception as e:
+            self.logger.log(f"  ❌ 업로드 창 열기 실패: {e}")
+            return False
 
         try:
             file_input = self.wait.until(EC.presence_of_element_located((By.XPATH, "//input[@type='file']")))
@@ -925,7 +938,8 @@ class YouTubeUploader:
             self.logger.log(f"  ✓ 제목 입력")
             time.sleep(self.get_random_wait("short"))
         except Exception as e:
-            self.logger.log(f"  ⚠ 제목 입력 실패: {e}")
+            self.logger.log(f"  ❌ 제목 입력 실패: {e}")
+            return False
 
         try:
             description_inputs = self.driver.find_elements(By.XPATH, "//div[@id='textbox']")
@@ -953,7 +967,8 @@ class YouTubeUploader:
             self.logger.log(f"  ✓ 아동용 아닙니다")
             time.sleep(self.get_random_wait("short"))
         except Exception as e:
-            self.logger.log(f"  ⚠ 아동용 선택 실패: {e}")
+            self.logger.log(f"  ❌ 아동용 설정 실패: {e}")
+            return False
 
         if thumbnail_path and os.path.exists(thumbnail_path):
             try:
@@ -997,25 +1012,35 @@ class YouTubeUploader:
             self.logger.log(f"  ✓ 즉시 공개")
             time.sleep(self.get_random_wait("short"))
         except Exception as e:
-            self.logger.log(f"  ⚠ 공개 실패: {e}")
+            self.logger.log(f"  ❌ 공개 설정 실패: {e}")
+            return False
 
         try:
             publish_button = self.wait.until(EC.element_to_be_clickable((By.XPATH, "//ytcp-button[@id='done-button']")))
             publish_button.click()
             time.sleep(self.get_random_wait("long"))
-        except:
+        except Exception as e:
+            self.logger.log(f"  ❌ 게시 버튼 처리 실패: {e}")
             return False
 
-        try:
-            video_link = self.wait.until(
-                #EC.presence_of_element_located((By.XPATH, "//a[contains(@class, 'style-scope ytcp-video-info')]")))
-                EC.presence_of_element_located((By.XPATH, "//a[contains(@class, 'style-scope ytcp-video-share-dialog')]")))
-            video_url = video_link.get_attribute('href')
-            self.logger.log(f"  ✓ 업로드 완료: {video_url}")
-            return video_url
-        except:
-            self.logger.log("  ✓ 업로드 완료")
-            return True
+        video_link_selectors = [
+            "//a[contains(@class, 'style-scope ytcp-video-share-dialog')]",
+            "//a[contains(@href, 'youtube.com/watch?v=')]",
+            "//a[contains(@href, 'youtu.be/')]",
+        ]
+        for selector in video_link_selectors:
+            try:
+                video_link = self.wait.until(EC.presence_of_element_located((By.XPATH, selector)))
+                video_url = (video_link.get_attribute('href') or "").strip()
+                if video_url.startswith(("http://", "https://")) and (
+                        "youtube.com/watch?v=" in video_url or "youtu.be/" in video_url):
+                    self.logger.log(f"  ✓ 업로드 완료 확인: {video_url}")
+                    return video_url
+            except Exception:
+                continue
+
+        self.logger.log("  ❌ 업로드 확정 실패: 게시 후 영상 URL을 확인할 수 없습니다.")
+        return False
 
     def add_pinned_comment(self, video_url, comment_text):
         """고정 댓글 추가"""
